@@ -176,45 +176,6 @@ docker logs -f sub2api-frontend
 docker rm -f sub2api-api sub2api-frontend
 ```
 
-## IP+端口验证(无域名)
-
-没有域名时,可用 `http://<服务器IP>:<端口>` 直接验证拆分方案。前端走绝对地址调 API,CORS 配成前端源,两端口都对公网暴露。
-
-设服务器 IP 为 `175.178.54.14`,前端 `:5000`、API `:8081`(若 8080 被现有单体占用就换 8081)。
-
-1. 前端按绝对 API 地址重建:
-
-   ```bash
-   docker build -f deploy/Dockerfile.frontend \
-     --build-arg VITE_API_BASE_URL=http://175.178.54.14:8081/api/v1 \
-     -t sub2api-frontend:local .
-   ```
-
-2. API 的 env-file 加 CORS(允许前端源),**不要设 `MCP_PUBLIC_URL`**(见下节):
-
-   ```text
-   CORS_ALLOWED_ORIGINS=http://175.178.54.14:5000
-   CORS_ALLOW_CREDENTIALS=true
-   SERVER_FRONTEND_URL=http://175.178.54.14:5000
-   ```
-
-3. 两个容器端口都绑 `0.0.0.0`(而非 `127.0.0.1`),外层不再需要反代:
-
-   ```bash
-   docker run -d --name sub2api-frontend --restart unless-stopped \
-     --network sub2api-net -p 0.0.0.0:5000:80 sub2api-frontend:local
-   ```
-
-4. 浏览器开 `http://175.178.54.14:5000` 验证。云服务器需在安全组放行 5000、8081 入站。
-
-跨域链路自测(模拟浏览器):
-
-```bash
-curl -i http://175.178.54.14:8081/api/v1/settings/public \
-  -H "Origin: http://175.178.54.14:5000"
-# 预期: 200 + Access-Control-Allow-Origin: http://175.178.54.14:5000
-```
-
 ## 常见问题与注意事项
 
 - **`CORS_ALLOWED_ORIGINS` 必须配**:拆分后前端和 API 不同源,不配的话浏览器跨域调接口被拒,日志会有 `CORS allowed_origins not configured; cross-origin requests will be rejected`。值填前端完整 origin(协议+域名+端口)。
